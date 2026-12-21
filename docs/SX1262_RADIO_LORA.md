@@ -58,4 +58,4 @@ SELECT FLASH RADIO ON
 STATUS                   # includes subg state
 ```
 
-All radio observations are passive. The sketch implements no SX1262 transmission workflow. The sweep, CAD and decoder paths are exercised against a simulated SX1262 in the host harness; the narrowband confirmation has not yet been measured against known transmitters on the hardware.
+All radio observations are passive. The sketch implements no SX1262 transmission workflow. The narrowband confirmation has not yet been measured against known transmitters on the hardware.
