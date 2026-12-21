@@ -1,10 +1,18 @@
-# Detection identifier reference
+# Detection identifier reference: v0.4.25 (86 built-in rules)
 
-These identifiers are present in the unmodified v0.4.20 sketch. These are the built in signature tables for the initial release. It documents identifiers in firmware source, not independent verification that they uniquely identify a particular product or device.
+These identifiers are present in the unmodified sketch. The table documents what the firmware matches, not independent proof that an identifier belongs only to the named product. `Possible` marks a candidate signature. Manufacturer identifiers, service UUIDs and advertised names are not device proof; addresses may be randomized or spoofed, and a match does not confirm that a device is nearby and working as described.
 
-Interpretation: `Possible` means a candidate signature. Manufacturer identifiers, service UUIDs and BLE names are not device proof. Advertising addresses may be randomized or spoofed. A matching signal does not verify a nearby physical device is present or functioning as described. The firmware assigns LOW, MED or HIGH tiers; these are internal matching priorities, not calibrated probabilities.
+## Confidence tiers
 
-Types: `OUI` = public MAC address prefix; `MAC` = full device address (supported for custom entries); `CID` = manufacturer/company ID; `SVC` = 16-bit service UUID; `NAME` = advertising name pattern; `META` = composite signature; `UUID128` = 128-bit UUID.
+The tier belongs to the rule, not to the signal. It says how specific the matched identifier is to the target:
+
+- **High**: an identifier registered to the target company itself, or a combination only it uses (Axon's IEEE block and manufacturer ID, the TASER/Axon service UUIDs, Flock Safety's IEEE block, the Flock accessory GATT service, the Meta glasses composite, Flipper Devices' manufacturer ID).
+- **Med**: an identifier of the maker or product family that fits the target but could be another product of the same maker (Ring, DJI, Parrot and Skydio address blocks, Motorola Solutions, Tile/Chipolo/SmartTag services, Flock battery names, Remote ID).
+- **Low**: brand only or a weak pattern (XUNTONG manufacturer ID, brand-only company IDs, ten-digit names, the Raven UUID band). Low hits are logged and plotted but make no sound and do not flash.
+
+The log record carries `confidence` (the tier) and `match_evidence` (what matched: `oui_prefix` on a verified public address, `address_prefix_unverified` when the same prefix appears on a random-type address, `company_id`, `service_uuid`, `service_range`, `device_name`, `name_pattern`, `payload_tag`, `payload_structure`, `composite_or_name`).
+
+Types: `OUI` = public MAC address prefix; `MAC` = full device address (custom entries); `CID` = Bluetooth SIG company identifier; `SVC` = 16-bit service UUID; `NAME` = advertised name pattern; `META` = composite signature; `UUID128` = 128-bit service UUID.
 
 ## Core device rules (30)
 
@@ -25,7 +33,7 @@ Types: `OUI` = public MAC address prefix; `MAC` = full device address (supported
 | `CID` | `034D` | Possible Axon body camera or TASER (manufacturer ID) | High |
 | `SVC` | `FC81` | Possible Axon device (advertised service UUID) | High |
 | `META` | `META` | Possible Ray-Ban or Oakley Meta smart glasses (composite) | High |
-| `OUI` | `B41E52` | Possible Flock Safety ALPR camera (IEEE OUI) | Med |
+| `OUI` | `B41E52` | Possible Flock Safety ALPR camera (IEEE OUI) | High |
 | `OUI` | `0C9AE6` | Possible DJI drone or related device | Med |
 | `OUI` | `8C5823` | Possible DJI drone or related device | Med |
 | `OUI` | `04A85A` | Possible DJI drone or related device | Med |
@@ -41,14 +49,14 @@ Types: `OUI` = public MAC address prefix; `MAC` = full device address (supported
 | `OUI` | `A0143D` | Possible Parrot drone or related device | Med |
 | `OUI` | `381D14` | Possible Skydio drone or related device | Med |
 
-## Flock related additions (4)
+## Flock BLE additions (4)
 
 | Type | Identifier | Description in firmware | Tier |
 |---|---|---|---|
 | `CID` | `09C8` | XUNTONG manufacturer ID (NOT proof of Flock hardware) | Low |
 | `NAME` | `Penguin-` | Possible Flock Penguin battery | Med |
 | `NAME` | `FS Ext Battery` | Possible Flock external battery | Med |
-| `UUID128` | `E8CCBB38953246A89FE51814DF172E6F` | Possible Flock accessory GATT service | Med |
+| `UUID128` | `E8CCBB38953246A89FE51814DF172E6F` | Possible Flock accessory GATT service | High |
 
 ## Axon service additions (2)
 
@@ -57,7 +65,7 @@ Types: `OUI` = public MAC address prefix; `MAC` = full device address (supported
 | `SVC` | `FE6B` | Possible Axon or TASER device (FE6B service UUID) | High |
 | `SVC` | `FE6C` | Possible Axon or TASER device (FE6C service UUID) | High |
 
-## Additional BLE signatures (28)
+## SquachWatch BLE signatures (28)
 
 | Type | Identifier | Description in firmware | Tier |
 |---|---|---|---|
@@ -90,18 +98,50 @@ Types: `OUI` = public MAC address prefix; `MAC` = full device address (supported
 | `CID` | `01AB` | Meta Bluetooth manufacturer (brand only, not glasses) | Low |
 | `CID` | `08C3` | Chipolo manufacturer ID (brand only) | Low |
 
-## Other logic beyond the 64 listed rules
+## Community review, December 2026 (22)
 
-The sketch also implements built in advertisement payload analysis, including a BWCDEVICE tag, FS-hex device names, ten-digit device names, Apple Find My, Google Find My Device network and Drone Remote ID data. These are not additional entries in the 64-entry static rule inventory. See the firmware's `runMatcherSelfTest()` implementation for test cases.
+| Type | Identifier | Description in firmware | Tier |
+|---|---|---|---|
+| `NAME` | `Axon Body` | Possible Axon Body camera by name | High |
+| `NAME` | `WGVISTA` | Possible Motorola WatchGuard Vista body camera | High |
+| `CID` | `04EC` | Motorola Solutions manufacturer ID (body camera or radio) | Med |
+| `SVC` | `FD8E` | Possible Motorola Solutions body camera or radio (service UUID) | Med |
+| `SVC` | `FE04` | Possible Motorola Solutions body camera or radio (FE04 service UUID) | Med |
+| `CID` | `0E29` | Flipper Zero (Flipper Devices manufacturer ID) | High |
+| `CID` | `08AA` | Possible DJI drone or handheld (DJI manufacturer ID) | Med |
+| `CID` | `2CA5` | Possible DJI drone (unregistered DJI manufacturer ID seen on air) | Med |
+| `CID` | `09F3` | Possible HoverAir drone (Zero Zero manufacturer ID) | Med |
+| `SVC` | `FD59` | Possible Samsung SmartTag (not yet registered) | Med |
+| `SVC` | `FD69` | Possible Samsung SmartTag in lost mode | Med |
+| `SVC` | `FD44` | Apple Find My service (pairing or Find My accessory) | Low |
+| `CID` | `03EE` | Cube tracker manufacturer ID (brand only) | Low |
+| `CID` | `0E45` | Filo tracker manufacturer ID (brand only) | Low |
+| `CID` | `058E` | Meta Platforms Technologies manufacturer ID (brand only) | Low |
+| `CID` | `0BC6` | TCL manufacturer ID (RayNeo glasses, brand only) | Low |
+| `SVC` | `FD3A` | Possible Verkada surveillance camera | Med |
+| `SVC` | `FD3B` | Possible Verkada surveillance camera | Med |
+| `SVC` | `FDA9` | Possible Rhombus surveillance camera | Med |
+| `CID` | `075D` | Rhombus Systems manufacturer ID (surveillance cameras, brand only) | Low |
+| `CID` | `0D5B` | Axis Communications manufacturer ID (surveillance cameras, brand only) | Low |
+| `CID` | `0E25` | Hikvision manufacturer ID (surveillance cameras, brand only) | Low |
 
-Important example: `CID 09C8` is labeled XUNTONG and is expressly not proof of Flock hardware. Likewise an `OUI` does not by itself establish that a particular camera, drone or wearable has been detected.
+## Payload validators (always on unless `WATCH VALIDATORS OFF`)
 
-## Rule management
+| Evidence | Description in firmware | Tier |
+|---|---|---|
+| `BWCDEVICE` (payload_tag) | Axon body camera advertisement tag (BWCDEVICE) | High |
+| `FS-hex` (name_pattern) | Possible Flock accessory (FS-hex name) | Med |
+| `10-digit` (name_pattern) | Ten-digit name (possible Flock battery serial, weak) | Low |
+| `31xx-35xx` (service_range) | Service UUID in the Raven sensor range (0x3100-0x3500, weak) | Low |
+| `4C00-12-19` (payload_structure) | Apple Find My network advertisement (AirTag or other Find My device) | Med |
+| `FEAA-40/41` (payload_structure) | Google Find Hub tracker frame (FMDN) | Med |
 
-- `WATCH LIST` or `WATCH EXPORT` displays the active rule list.
-- `WATCH REPO MERGE` adds missing built in rules without replacing user entries.
-- `WATCH REPO REPLACE` replaces the current list with the 64 built in rules.
-- `WATCH FLOCK BLE MERGE` and `WATCH AXON BLE MERGE` add their respective subsets.
-- `WATCH VALIDATORS ON` or `OFF` toggles optional advertisement validators.
+## Sources of the December 2026 additions
 
-Rule capacity in firmware is 160 entries.
+- oui-spy-unified-blue upstream (colonelpanichacks), commit 5b989c4 of Dec 20 2026: Flock BLE matcher (Penguin and ten-digit names, FS Ext Battery, XUNTONG 09C8, accessory GATT service), Raven 0x3100 to 0x3500 band.
+- lnxgod/friendorfoe (Dec 2026): Motorola Solutions 04EC / FD8E / FE04, WatchGuard Vista name, Flipper Devices 0E29, DJI 08AA / 2CA5, Zero Zero 09F3, SmartTag FD59 / FD69, Find My FD44, Cube and Filo, Meta Platforms Technologies 058E, TCL 0BC6, Verkada FD3A / FD3B, Rhombus FDA9 / 075D, Axis 0D5B, Hikvision 0E25.
+- flock-you BLE protocol notes (virtuallyscott): Raven GATT services 0x3100 (firmware 1.2.0+), 0x3200 to 0x3500, legacy 0x1809 / 0x1819.
+- Bluetooth SIG assigned numbers (company identifiers and member service UUIDs, fetched Dec 21 2026): every CID and SVC above was checked there; 2CA5 is an unregistered value observed on DJI products.
+- IEEE registry: B4:1E:52 is assigned to Flock Safety (Atlanta, May 2024), hence High like Axon's 00:25:DF.
+
+Field notes: Axon Body 3/4 firmware 1.2619 (July 2026) and later randomize the Bluetooth address, so the 00:25:DF match appears less often while 034D / FC81 / FE6B / FE6C remain. Flock cameras largely stopped Bluetooth beaconing in spring 2026; the community moved to WiFi probe fingerprints, which this firmware does not scan.

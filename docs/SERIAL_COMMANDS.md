@@ -1,6 +1,6 @@
 # USB serial command reference
 
-The sketch starts USB serial at 115200 baud. Command input is line based. The device emits newline delimited JSON (NDJSON) and diagnostic text. Send `HELP` to see the complete on device command list.
+The sketch starts USB serial at 115200 baud (v0.4.25). Command input is line based. The device emits newline delimited JSON (NDJSON) and diagnostic text. Send `HELP` to see the complete on device command list.
 
 ## General and diagnostics
 
@@ -13,7 +13,7 @@ The sketch starts USB serial at 115200 baud. Command input is line based. The de
 | `SCAN TOP RESET` | Reset aggregate survey counters |
 | `WATCH SELFTEST` | Run built in matching tests using synthetic input |
 
-## Detection selection and UI: initial v0.4.20 release
+## Detection selection and UI
 
 | Command | Purpose |
 |---|---|
@@ -24,12 +24,23 @@ The sketch starts USB serial at 115200 baud. Command input is line based. The de
 | `SELECT <category> OFF` | Ignore matches in the selected category before device tracking |
 | `SELECT FLASH RAVEN ON` | Enable the two second Raven color flash |
 | `SELECT FLASH <category\|ALL> ON\|OFF` | Control flash state, saved in NVS |
+| `SELECT QUIET <category\|ALL> ON\|OFF` | Quiet-first: first sighting silent, only a stable identity seen again later or elsewhere notifies (default on for TRACKER and OTHER) |
 | `HITS CLEAR` | Clear count, bar, device table and the current startup session log |
+| `DATA CLEAR YES` | Remove every stored session, reset identity counts and the "old logs replaced" notice; names are kept |
 | `MENU` | Open or close the non-touch W10 display selection menu |
 
-Category modes cycle `SHOW+REC → SHOW → REC → OFF` from the display or browser. The current source uses a 60 second minimum interval between reports for the same tracked device. `hits` is a report count; `packets` is a raw packet count. The eleven categories are AXON, FLOCK, RAVEN, RING, DRONE, TRACKER, GLASSES, FLIPPER, RADIO, LORA and OTHER.
+Category modes cycle `SHOW+REC → SHOW → REC → OFF` from the display or browser. A tracked device is reported again no sooner than 60 seconds after its previous report. `hits` is a report count; `packets` is a raw packet count. The eleven categories are AXON, FLOCK, RAVEN, RING, DRONE, TRACKER, GLASSES, FLIPPER, RADIO, LORA and OTHER. RADIO starts OFF since 0.4.21.
 
-See [UI guide](USER_INTERFACE.md) for W10 two-button controls, flash and ticker behavior. The browser screenshots show a developmental nine category interface; the initial public release has eleven categories.
+## Identity memory, names and history (v0.4.21 and later)
+
+| Command | Purpose |
+|---|---|
+| `NAME <mac or id> \| <label>` | Name a stable identity (up to 19 characters); shown on the LCD, list and map on every repeat |
+| `NAME LIST` | List named identities |
+| `NAME REMOVE <id>` | Remove a name |
+| `SEED <id> \| <category> \| <count> \| <first utc> \| <last utc> \| <lat> \| <lon> \| <label>` | Import history from the companion (empty fields allowed); the next sighting is announced as a repeat with the full count |
+
+See [identity memory](IDENTITY_MEMORY.md) for repeat kinds, quiet-first categories and the storage ring, and [UI guide](USER_INTERFACE.md) for the two-button controls.
 
 ## SX1262 RADIO and LORA receive monitoring
 
@@ -59,12 +70,12 @@ Observation only: No voice or encrypted payload decoding and no automatic RadioR
 | `WATCH REMOVE <number>` | Remove rule by displayed index |
 | `WATCH CLEAR YES` | Clear current rules |
 | `WATCH SAVE` | Persist current rules |
-| `WATCH REPO MERGE` | Merge all 64 built in rules |
-| `WATCH REPO REPLACE` | Replace current rules with 64 built ins |
+| `WATCH REPO MERGE` | Merge all 86 built in rules |
+| `WATCH REPO REPLACE` | Replace current rules with the 86 built ins |
 | `WATCH FLOCK BLE MERGE` | Merge 4 Flock related entries |
 | `WATCH AXON BLE MERGE` | Merge FE6B and FE6C |
 | `WATCH PRESET AXON` / `WATCH PRESET META` | Add a named preset |
-| `WATCH VALIDATORS ON` / `WATCH VALIDATORS OFF` | Toggle optional advertisement validators |
+| `WATCH VALIDATORS ON` / `WATCH VALIDATORS OFF` | Toggle the payload validators (BWCDEVICE, FS-hex, ten-digit names, Raven UUID band, Apple Find My, Google FMDN); Remote ID decoding stays on |
 | `WATCH IMPORT BEGIN` / `WATCH IMPORT REPLACE` | Begin staged merge or replacement import |
 | `WATCH IMPORT COMMIT` / `WATCH IMPORT CANCEL` | Finalize or cancel an import |
 | `ALIAS LIST` | List saved device aliases |
@@ -108,5 +119,9 @@ When joined to a hotspot, the web map is available at the displayed IP address o
 
 ## Web endpoints
 
-The firmware exposes the dashboard (`GET /`) and read APIs (`GET /api/status`, `/api/sessions`, `/api/tail`, `/api/select`). `GET /api/select?cat=...&mode=...` also changes persisted category selections, `GET /api/select?cat=...&flash=...` changes flash preferences, and `GET /api/clear?yes=1` clears live hits and the active session log. These routes are not authenticated; anyone who can reach the web server may be able to read or alter this device state.
+Read: `GET /` (dashboard), `/api/status`, `/api/sessions`, `/api/tail?file=&offset=` (chunked, `X-Offset` and `X-End` headers), `/api/select`, `/api/devices` (identity memory), `/api/libs`, `/lib/leaflet.js|leaflet.css|leaflet-heat.js` (from flash when installed, otherwise a redirect to the CDN).
+
+Write: `GET /api/select?cat=&mode=` (modes), `&flash=0|1`, `&quiet=0|1`; `GET /api/clear?yes=1` (this power-up) and `&all=1` (every session, counts and notice); `GET /api/name?id=&label=`; `GET /api/seed?...` (history import); `POST /api/upload?name=` (map library files into `/www/`, 400 KB limit).
+
+None of these routes is authenticated and the state-changing ones use GET. Anyone who can reach the web server, which means anyone on the W10's WiFi or on the hotspot it joined, can read the logs and change this state. Change the access-point password and do not expose the unit on an untrusted network. See [security review](SECURITY_REVIEW.md).
 
