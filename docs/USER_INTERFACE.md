@@ -1,4 +1,4 @@
-# W10 v0.4.20: two-button menu, category modes and alerts
+# W10 v0.4.25: two-button menu, category modes and alerts
 
 The W10 is operated through the BOOT and PWR keys; the hardware display is not a touch panel. The mobile browser provides a separate touch friendly Select menu.
 
@@ -14,7 +14,7 @@ The W10 is operated through the BOOT and PWR keys; the hardware display is not a
 
 The menu opens automatically at boot with a SCAN IN 8s countdown and shows the saved modes. If no key is pressed, scanning view replaces it after eight seconds. Any key interaction cancels the countdown. It closes after 25 seconds of inactivity; BOOT or PWR opens it again later.
 
-These developmental screenshots show the previous nine category layout; v0.4.20 has 11 categories.
+These developmental screenshots show the previous nine category layout; the current firmware has 11 categories.
 
 | Top of menu | Bottom of menu |
 |---|---|
@@ -31,7 +31,13 @@ The eleven categories are AXON, FLOCK, RAVEN, RING, DRONE, TRACKER, GLASSES, FLI
 | `REC` | Off | On |
 | `OFF` | Off, match rejected before tracking | Off |
 
-Mode and flash selections are saved immediately in ESP32 NVS and survive reboot. On first use all 11 categories default to SHOW+REC; the example browser screenshot shows user-adjusted selections in an earlier nine category interface. The initial public release includes RADIO and LORA before OTHER.
+Mode, flash and quiet selections are saved immediately in ESP32 NVS and survive reboot. On first use all categories except RADIO default to SHOW+REC (RADIO starts OFF since 0.4.21); the example browser screenshot shows user-adjusted selections in an earlier nine category interface. RADIO and LORA sit before OTHER.
+
+## Scan screen (v0.4.21 and later)
+
+The head line shows the latest report: `NEW -72dBm` for a first sighting, `RPT x3 LATER -85dBm` or `RPT x3 AWAY` for a stable identity seen again (cyan unless the category has priority colour). The label line shows the operator's name when one is stored (`FLOCK_1`), otherwise the rule label. The bottom line alternates every 4 s between the WiFi address and `LOG 61% FREE`, with `, OLDEST xN OVERWRITTEN` appended once the storage ring has replaced old sessions. The start-up menu header shows `OLD LOGS REPLACED xN` in amber during the countdown until `DATA CLEAR YES`.
+
+TRACKER and OTHER are quiet-first by default: a first sighting goes to the log and map only; the screen, speaker and flash react when a stable identity in those categories comes back later or elsewhere. `SELECT QUIET <category> ON|OFF` changes this per category, as does the QUIET button in the web Select panel.
 
 ## Clear hits
 
@@ -45,7 +51,7 @@ The visible total HITS indicator and hit bar reflect reports from categories wit
 
 ## Category-colored screen flash
 
-Per category FLASH controls are available in the web Select panel or by serial. AXON, FLOCK, RAVEN and RADIO have FLASH enabled by default; all others default off.
+Per category FLASH controls are available in the web Select panel or by serial. AXON, FLOCK, RAVEN and RADIO have FLASH enabled by default; all others default off. A repeat flashes again only after the 60 second rule, and never for a quiet-first first sighting.
 
 A qualifying report alternates the whole display between the category color and black every 125 ms, for two seconds, and then redraws the scan screen. This amounts to eight color transitions per second (four complete color/black cycles per second). Flash follows the 60 second report rule. Low confidence detections can still count/log but do not flash or play a detection sound.
 
@@ -55,7 +61,15 @@ Text longer than 19 display characters is held at the beginning for 1.2 seconds 
 
 ## Web interface
 
-The browser menu works on a phone or computer after connecting to Wi-Fi W10-OUI with default password w10detect, then opening http://192.168.4.1. Select Select to open the categories and individual flash buttons.
+The browser page works on a phone or computer after connecting to Wi-Fi W10-OUI with default password w10detect, then opening http://192.168.4.1. Select opens the categories with mode, FLASH and QUIET buttons; CLEAR HITS and CLEAR ALL DATA sit below them. The dark map shows one dot per device and place with the repeat count inside, in the LCD category colours; a dot fades from one hour to 24 hours down to 35 percent and a repeat restores it. Tap a list row to centre the map on its dot and open the popup (name button, show in list); tap a dot to highlight its row. The status bar shows hits, remembered devices, GPS, storage left and the map source.
+
+| Overview | Street level | Repeat popup |
+|:---:|:---:|:---:|
+| ![Phone map overview](images/w10-phone-map-overview.png) | ![Phone map streets](images/w10-phone-map-streets.png) | ![Repeat popup](images/w10-phone-map-repeat-popup.png) |
+
+Street tiles come from Esri while the phone has internet. The "map cache" panel can install the map library on the W10 and keep tiles in the phone browser for offline use; the car unit gets a fully offline vector map through the Termux companion (see [companions](COMPANIONS.md)).
+
+Earlier Select panel, nine categories, kept for reference:
 
 ![Browser selections](images/W10_web_detection_selection.png)
 
@@ -74,7 +88,10 @@ SELECT FLASH RADIO ON      # enable RF activity flashes
 SELECT RADIO SHOW+REC      # display, alert and record RF observations
 SELECT LORA REC            # log LoRa frames without sounds
 SELECT FLASH FLOCK OFF     # disable Flock flash
-HITS CLEAR                 # clear active hits/session data
+SELECT QUIET TRACKER OFF   # trackers notify on first sighting again
+NAME aa:bb:cc:dd:ee:ff | mother
+HITS CLEAR                 # clear this power-up
+DATA CLEAR YES             # every session and the identity counts
 MENU                       # open/close the W10 display menu
 ```
 

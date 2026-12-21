@@ -1,6 +1,6 @@
-# SX1262 RADIO + LORA receive monitoring: v0.4.20
+# SX1262 RADIO + LORA receive monitoring: v0.4.25
 
-The initial public release uses the Meshnology W10 SX1262 as a receive only sub GHz monitor, multiplexed between RF energy sampling and LoRa channel activity detection (CAD). The device still performs BLE scanning and GPS tagged logging through the ESP32-S3.
+The firmware uses the Meshnology W10 SX1262 as a receive only sub GHz monitor, multiplexed between RF energy sampling and LoRa channel activity detection (CAD). The device still performs BLE scanning and GPS tagged logging through the ESP32-S3.
 
 ## RADIO: public safety-band RF activity
 
@@ -13,11 +13,13 @@ The initial public release uses the Meshnology W10 SX1262 as a receive only sub 
 | Noise-floor margin | 20 dB above the learned floor for the step |
 | Repeat limit | 60 seconds per frequency identifier |
 | Color | Violet |
+| Default selection | OFF since 0.4.21 (`SELECT RADIO ON` to enable) |
+| Confirmation (0.4.21+) | a hot 0.4 MHz block must contain one narrow 12.5 kHz carrier at least 12 dB above the block median on two consecutive sweeps; wideband energy such as a phone's LTE uplink is rejected |
 | Display flash | Enabled by default |
 | Sound | Priority alert when SHOW is enabled |
 | Output | `subg` JSON event with frequency, RSSI, floor, source band, GPS (when fixed) |
 
-A sample label is `Radio keyed 810.2 MHz`. This is a convenience label for RF energy, not proof that a specific radio was keyed. Measurement alone does not identify the transmitter, distinguish a police officer from another public safety, transit or public works user, or establish distance to the transmitter. These are intended mobile/control transmit ranges of paired U.S. public safety and land-mobile systems (see [47 CFR § 90.531](https://www.law.cornell.edu/cfr/text/47/90.531) and [47 CFR § 90.613](https://www.law.cornell.edu/cfr/text/47/90.613)), but signals may arise from other authorized users, interference or unexpected emitters. The device does not decode P25 conversations.
+A sample label is `Radio keyed 810.212 MHz` (the confirmed carrier). The event carries `narrowband:true` and `block_mhz`. This is a convenience label for RF energy, not proof that a specific radio was keyed. Measurement alone does not identify the transmitter, distinguish a police officer from another public safety, transit or public works user, or establish distance to the transmitter. These are intended mobile/control transmit ranges of paired U.S. public safety and land-mobile systems (see [47 CFR § 90.531](https://www.law.cornell.edu/cfr/text/47/90.531) and [47 CFR § 90.613](https://www.law.cornell.edu/cfr/text/47/90.613)), but signals may arise from other authorized users, interference or unexpected emitters. The device does not decode P25 conversations.
 
 For external band/frequency research, consult [RadioReference](https://www.radioreference.com/). This source is not integrated with the firmware and no automatic agency lookup is implemented.
 
@@ -37,7 +39,7 @@ Received LoRa frames generate low confidence LORA events. They may be shown diml
 
 ## Menu, website and serial
 
-The categories are AXON, FLOCK, RAVEN, RING, DRONE, TRACKER, GLASSES, FLIPPER, RADIO, LORA, OTHER. Both categories default to SHOW+REC; RADIO has flashing enabled by default and LORA does not. The existing BOOT and PWR button menu, USB `SELECT` command and browser Select panel configure both. Mode and flash selections are saved to ESP32 NVS.
+The categories are AXON, FLOCK, RAVEN, RING, DRONE, TRACKER, GLASSES, FLIPPER, RADIO, LORA, OTHER. LORA defaults to SHOW+REC; RADIO defaults to OFF since 0.4.21 because the wideband sweep alone fired on ordinary mobile-phone uplinks, and has flashing enabled when turned on. The existing BOOT and PWR button menu, USB `SELECT` command and browser Select panel configure both. Mode and flash selections are saved to ESP32 NVS.
 
 ```text
 SUBG                     # report chip state, active phase, counters and profiles
@@ -56,4 +58,4 @@ SELECT FLASH RADIO ON
 STATUS                   # includes subg state
 ```
 
-All radio observations are passive. The sketch implements no SX1262 transmission workflow. The code was statically inspected for this documentation; the radio path has not been compiled or measured on W10 hardware as part of repository preparation.
+All radio observations are passive. The sketch implements no SX1262 transmission workflow. The sweep, CAD and decoder paths are exercised against a simulated SX1262 in the host harness; the narrowband confirmation has not yet been measured against known transmitters on the hardware.

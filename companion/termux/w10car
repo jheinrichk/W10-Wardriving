@@ -1,0 +1,236 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# w10car - W10 OUI DETECTION car companion for Termux (car unit or phone).
+#
+#   w10car setup              install python, prepare /sdcard/W10, copy the map libraries
+#   w10car map socal|oc-la|oc install the offline map file (needs internet once, arm64 units)
+#   w10car map custom MINLON,MINLAT,MAXLON,MAXLAT
+#   w10car start              join the W10 WiFi if needed, start the server, open the browser
+#   w10car stop | status | log | wifi
+#   w10car autostart on|off   start automatically when Termux opens (and with Termux:Boot)
+#
+# Settings live in ~/.w10car.conf (created by setup). Everything toward the W10 is
+# read-only: the server only passes the page through and copies the logs.
+
+set -u
+CONF="$HOME/.w10car.conf"
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+PIDFILE="$HOME/.w10car.pid"
+
+# ---------------------------------------------------------------- defaults
+W10_URL="http://192.168.4.1"
+W10_SSID="W10-OUI"
+W10_PASS="w10detect"
+PORT=8080
+DATA="/sdcard/W10"
+MAPS="/sdcard/W10/maps"
+LIBS="$HERE/lib"
+BROWSER=""                # empty = default browser; or com.android.chrome
+MIRROR_INTERVAL=60
+WIFI_WAIT=90              # seconds to wait for Android to auto-join the W10 network
+OPEN_BROWSER=1
+[ -f "$CONF" ] && . "$CONF"
+
+PMTILES_VERSION="1.31.0"
+PMTILES_BUILD_BASE="https://build.protomaps.com"
+
+say() { echo "[w10car] $*"; }
+need() { command -v "$1" >/dev/null 2>&1; }
+
+write_conf() {
+  cat > "$CONF" <<EOF
+# w10car settings (edit and run: w10car stop; w10car start)
+W10_URL="$W10_URL"
+W10_SSID="$W10_SSID"
+W10_PASS="$W10_PASS"
+PORT=$PORT
+DATA="$DATA"
+MAPS="$MAPS"
+LIBS="$LIBS"
+BROWSER="$BROWSER"
+MIRROR_INTERVAL=$MIRROR_INTERVAL
+WIFI_WAIT=$WIFI_WAIT
+OPEN_BROWSER=$OPEN_BROWSER
+EOF
+}
+
+cmd_setup() {
+  say "installing packages (python, curl)"
+  pkg install -y python curl >/dev/null 2>&1 || pkg install -y python curl
+  if ! need termux-wifi-connectioninfo; then
+    say "termux-api package gives WiFi checks; installing (the Termux:API app must be installed too)"
+    pkg install -y termux-api >/dev/null 2>&1 || true
+  fi
+  if [ ! -d /sdcard ] || [ ! -w /sdcard ]; then
+    say "requesting storage access (allow the prompt)"
+    termux-setup-storage || true
+    sleep 2
+  fi
+  if [ -w /sdcard ] 2>/dev/null; then DATA="/sdcard/W10"; MAPS="/sdcard/W10/maps"; else DATA="$HOME/W10"; MAPS="$HOME/W10/maps"; fi
+  mkdir -p "$DATA/sessions" "$MAPS"
+  write_conf
+  say "data folder: $DATA   maps: $MAPS   libraries: $LIBS"
+  say "next: w10car map socal   (or copy a .pmtiles file into $MAPS)   then: w10car start"
+}
+
+bbox_of() {
+  case "$1" in
+    socal) echo "-119.0,32.5,-116.6,34.6|Southern California";;
+    oc-la) echo "-118.2,33.35,-117.4,34.0|Orange County and LA basin";;
+    oc)    echo "-118.15,33.38,-117.4,33.95|Orange County";;
+    *)     echo "";;
+  esac
+}
+
+cmd_map() {
+  local preset="${1:-}" bbox name
+  [ -z "$preset" ] && { say "usage: w10car map socal|oc-la|oc  or  w10car map custom MINLON,MINLAT,MAXLON,MAXLAT"; return 1; }
+  if [ "$preset" = "custom" ]; then
+    bbox="${2:-}"; name="custom"
+    [ -z "$bbox" ] && { say "custom needs MINLON,MINLAT,MAXLON,MAXLAT"; return 1; }
+  else
+    local spec; spec="$(bbox_of "$preset")"
+    [ -z "$spec" ] && { say "unknown preset $preset"; return 1; }
+    bbox="${spec%%|*}"; name="${spec##*|}"
+  fi
+  mkdir -p "$MAPS"
+  local arch; arch="$(uname -m)"
+  local asset=""
+  case "$arch" in
+    aarch64|arm64) asset="Linux_arm64";;
+    x86_64) asset="Linux_x86_64";;
+  esac
+  if [ -z "$asset" ]; then
+    say "this unit is $arch; go-pmtiles has no build for it."
+    say "Build the file on the PC (W10 Companion > Offline map file) and copy it to $MAPS as $preset.pmtiles"
+    return 1
+  fi
+  local exe="$HOME/.w10car-pmtiles"
+  if [ ! -x "$exe" ]; then
+    say "downloading go-pmtiles $PMTILES_VERSION ($asset)"
+    local url="https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_${asset}.tar.gz"
+    curl -L --fail -o "$HOME/.w10car-pmtiles.tgz" "$url" || { say "download failed; internet needed"; return 1; }
+    tar -xzf "$HOME/.w10car-pmtiles.tgz" -C "$HOME" pmtiles && mv "$HOME/pmtiles" "$exe" && chmod +x "$exe"
+    rm -f "$HOME/.w10car-pmtiles.tgz"
+  fi
+  # newest weekly build within the last 14 days
+  local d build="" len
+  for i in $(seq 0 13); do
+    d="$(date -u -d "-$i day" +%Y%m%d 2>/dev/null || date -u +%Y%m%d)"
+    len="$(curl -s -I --max-time 15 "$PMTILES_BUILD_BASE/$d.pmtiles" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}' | tail -1)"
+    if [ -n "$len" ] && [ "$len" -gt 50000000000 ] 2>/dev/null; then build="$d"; break; fi
+  done
+  [ -z "$build" ] && { say "no Protomaps build found (internet needed)"; return 1; }
+  say "extracting $name ($bbox) from build $build into $MAPS/$preset.pmtiles"
+  say "Southern California is about 400 MB; stay on WiFi."
+  "$exe" extract "$PMTILES_BUILD_BASE/$build.pmtiles" "$MAPS/$preset.pmtiles.part" --bbox="$bbox" --download-threads=4 || { say "extract failed"; rm -f "$MAPS/$preset.pmtiles.part"; return 1; }
+  mv -f "$MAPS/$preset.pmtiles.part" "$MAPS/$preset.pmtiles"
+  printf '{"file":"%s.pmtiles","name":"%s","bbox":"%s","build":"%s","default":true}\n' "$preset" "$name" "$bbox" "$build" > "$MAPS/$preset.json"
+  # only one file may be the default
+  for j in "$MAPS"/*.json; do [ "$j" != "$MAPS/$preset.json" ] && sed -i 's/"default":true/"default":false/' "$j" 2>/dev/null; done
+  say "map file ready: $(du -h "$MAPS/$preset.pmtiles" | cut -f1)  $MAPS/$preset.pmtiles"
+}
+
+current_ssid() {
+  need termux-wifi-connectioninfo || { echo "?"; return; }
+  termux-wifi-connectioninfo 2>/dev/null | sed -n 's/.*"ssid": *"\([^"]*\)".*/\1/p' | head -1
+}
+
+cmd_wifi() {
+  local ssid; ssid="$(current_ssid)"
+  if [ "$ssid" = "$W10_SSID" ]; then say "on $W10_SSID"; return 0; fi
+  if [ "$ssid" = "?" ]; then say "Termux:API not available; cannot read the WiFi state. Join $W10_SSID in Android settings."; return 2; fi
+  need termux-wifi-enable && termux-wifi-enable true >/dev/null 2>&1
+  if need su; then
+    say "trying to join $W10_SSID with root"
+    su -c "cmd wifi connect-network '$W10_SSID' wpa2 '$W10_PASS'" >/dev/null 2>&1 && sleep 6
+    ssid="$(current_ssid)"
+    [ "$ssid" = "$W10_SSID" ] && { say "joined $W10_SSID"; return 0; }
+  fi
+  say "waiting up to ${WIFI_WAIT}s for Android to auto-join $W10_SSID (currently: ${ssid:-none})"
+  local t=0
+  while [ $t -lt "$WIFI_WAIT" ]; do
+    sleep 5; t=$((t+5))
+    ssid="$(current_ssid)"
+    [ "$ssid" = "$W10_SSID" ] && { say "joined $W10_SSID"; return 0; }
+  done
+  say "not on $W10_SSID; opening the WiFi settings so you can pick it (save it once and Android joins it by itself next time)"
+  am start -a android.settings.panel.action.WIFI >/dev/null 2>&1 || am start -a android.settings.WIFI_SETTINGS >/dev/null 2>&1
+  return 1
+}
+
+server_running() {
+  [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+cmd_start() {
+  local quiet="${1:-}"
+  need python || { say "python missing; run: w10car setup"; return 1; }
+  cmd_wifi || true
+  if server_running; then
+    [ -z "$quiet" ] && say "server already running (pid $(cat "$PIDFILE"))"
+  else
+    mkdir -p "$DATA"
+    need termux-wake-lock && termux-wake-lock >/dev/null 2>&1
+    nohup python "$HERE/w10car_server.py" --w10 "$W10_URL" --port "$PORT" --data "$DATA" --maps "$MAPS" --libs "$LIBS" \
+      --mirror-interval "$MIRROR_INTERVAL" --log "$DATA/w10car.log" >/dev/null 2>&1 &
+    echo $! > "$PIDFILE"
+    sleep 1
+    server_running && say "server started: http://127.0.0.1:$PORT  (log: $DATA/w10car.log)" || { say "server did not start; see $DATA/w10car.log"; return 1; }
+  fi
+  if [ "$OPEN_BROWSER" = "1" ]; then
+    if [ -n "$BROWSER" ]; then
+      am start -a android.intent.action.VIEW -d "http://127.0.0.1:$PORT/" -p "$BROWSER" >/dev/null 2>&1 || am start -a android.intent.action.VIEW -d "http://127.0.0.1:$PORT/" >/dev/null 2>&1
+    else
+      am start -a android.intent.action.VIEW -d "http://127.0.0.1:$PORT/" >/dev/null 2>&1
+    fi
+  fi
+}
+
+cmd_stop() {
+  if server_running; then kill "$(cat "$PIDFILE")" && say "server stopped"; else say "server not running"; fi
+  rm -f "$PIDFILE"
+  need termux-wake-unlock && termux-wake-unlock >/dev/null 2>&1
+}
+
+cmd_status() {
+  say "W10: $W10_URL   WiFi now: $(current_ssid)"
+  if server_running; then
+    say "server running (pid $(cat "$PIDFILE")) on http://127.0.0.1:$PORT"
+    curl -s --max-time 3 "http://127.0.0.1:$PORT/local/status" && echo
+  else
+    say "server not running"
+  fi
+  say "maps in $MAPS:"; ls -la "$MAPS" 2>/dev/null | grep -i pmtiles || say "  none (w10car map socal)"
+  say "sessions mirrored: $(ls "$DATA/sessions" 2>/dev/null | wc -l) file(s), $(du -sh "$DATA/sessions" 2>/dev/null | cut -f1)"
+}
+
+cmd_autostart() {
+  local marker="# w10car autostart"
+  case "${1:-}" in
+    on)
+      grep -q "$marker" "$HOME/.bashrc" 2>/dev/null || printf '\n%s\n[ -z "$W10CAR_STARTED" ] && export W10CAR_STARTED=1 && "%s/w10car" start quiet\n' "$marker" "$HERE" >> "$HOME/.bashrc"
+      mkdir -p "$HOME/.termux/boot"
+      printf '#!/data/data/com.termux/files/usr/bin/sh\n%s\ntermux-wake-lock\n"%s/w10car" start quiet\n' "$marker" "$HERE" > "$HOME/.termux/boot/w10car.sh"
+      chmod +x "$HOME/.termux/boot/w10car.sh"
+      say "autostart on: opening Termux starts the server and the browser; Termux:Boot (if installed) starts it at power-up"
+      ;;
+    off)
+      sed -i "/$marker/,+1d" "$HOME/.bashrc" 2>/dev/null
+      rm -f "$HOME/.termux/boot/w10car.sh"
+      say "autostart off"
+      ;;
+    *) say "usage: w10car autostart on|off";;
+  esac
+}
+
+case "${1:-}" in
+  setup) cmd_setup;;
+  map) shift; cmd_map "$@";;
+  start) cmd_start "${2:-}";;
+  stop) cmd_stop;;
+  status) cmd_status;;
+  log) tail -n 40 -f "$DATA/w10car.log";;
+  wifi) cmd_wifi;;
+  autostart) cmd_autostart "${2:-}";;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//';;
+esac

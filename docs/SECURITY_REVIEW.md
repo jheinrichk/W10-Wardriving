@@ -1,6 +1,6 @@
-# Security and personal privacy review: v0.4.20
+# Security and personal privacy review
 
-Scope: Static review of the supplied `W10_OUI_DETECTION_0_4_20.ino`, plus repository screenshots. This document describes the delivered source, not an independently conducted penetration test or verified remediation. No firmware modifications were made while preparing the GitHub files.
+Scope: Static review of `W10_OUI_DETECTION_0_4_20.ino`, plus repository screenshots, with an addendum at the end for 0.4.21 to 0.4.25. This document describes the source, not an independently conducted penetration test or verified remediation. Line numbers refer to the 0.4.20 sketch.
 
 ## High-priority concerns
 
@@ -34,3 +34,14 @@ All eight GitHub-ready images have been reencoded without identifying EXIF/PNG a
 ## Publication note
 
 Publishing the code itself does not transmit an owner's existing device logs or hotspot password. The larger personal exposure comes from posting unredacted field screenshots, sharing raw captures and operating a W10 with its default AP password or an untrusted network. A public repository's default Wi-Fi password is widely visible, so do not rely on it as a secret on your own unit.
+
+## Addendum for v0.4.21 to v0.4.25
+
+Changes that bear on the findings above:
+
+- Concern 4 (HTML injection in the page): addressed in 0.4.25. Every string the page takes from the unit (rule labels, operator names, identities, repeat kinds, RSSI, category names) is escaped before it is placed in the list, a popup or the Select panel.
+- Concern 6 (third-party resources): street tiles now come from Esri instead of openstreetmap.org; the Leaflet library can be installed into the W10's flash (`/api/upload`, served from `/lib/`) so a phone needs no CDN once installed. With the Termux companion the car unit loads the page's map and libraries from its own storage and no outside request is made.
+- New unauthenticated state-changing routes, all GET: `/api/select` gained `quiet`; `/api/clear?yes=1&all=1` deletes every stored session and resets identity counts; `/api/name` stores operator names; `/api/seed` imports counts, times and places into the identity memory; `POST /api/upload` writes files of up to 400 KB into `/www/` (used for the map library; the handler accepts the three known names only). Each of these is reachable by anyone on the W10's WiFi or on the hotspot it joined. Concern 2 therefore widens; the mitigations stay the same: change the AP password, do not join untrusted networks.
+- New stored personal data: `/devices.bin` holds up to 384 stable identities with lifetime counts, last place and time and the operator's names (`mother`, `patrol unit A`). It is readable through `/api/devices` and over serial (`NAME LIST`). Treat it like the logs; `DATA CLEAR YES` resets counts and times but keeps names.
+- Companions: the Windows companion and the Termux companion keep a full copy of every session on the PC or car unit, including sessions the W10 has deleted. The Termux copy lives in `/sdcard/W10`, readable by any app with storage permission on that unit. The Windows companion's only writes to the W10 are names and the history import.
+- Memory: 0.4.24 moved the identity memory and track table to PSRAM after a boot loop caused by internal-RAM exhaustion in the WiFi driver's access-point start; the failure mode was a crash, not a disclosure.
