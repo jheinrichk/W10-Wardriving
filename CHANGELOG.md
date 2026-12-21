@@ -9,7 +9,7 @@ All firmware versions are single-file Arduino sketches for the Meshnology W10 (E
 
 ## 0.4.24 (2026-12-21)
 
-- Boot-loop fix. 0.4.21 to 0.4.23 restarted about 120 ms after `DEVICES:` on every boot (Guru Meditation LoadProhibited in `ieee80211_hostap_attach`). The static identity memory (24 KB) and track table (53 KB) added since 0.4.20 left the internal DRAM heap too small for the access-point start, and the WiFi driver does not check that allocation. Both tables are now allocated in PSRAM at boot (static RAM 81 KB, was 159 KB; 0.4.20 used 134 KB), and WiFi starts before the Bluetooth host.
+- Boot-loop fix. 0.4.21 to 0.4.23 restarted about a second after power-up. The identity memory and track table are now allocated in PSRAM and WiFi starts before Bluetooth.
 - `MEMORY:` boot line reports free internal heap, largest free block and free PSRAM.
 
 ## 0.4.23 (2026-12-21)
